@@ -22,7 +22,7 @@ import com.paynest.payment.rails.WalletPayment;
 import com.paynest.service.OrderService;
 import com.paynest.service.OrderSummaryPrinter;
 
-/** Application entry point and executable demonstration of every supported payment method. */
+/** Application entry point: the Capstone 3 payment-method demonstration, then the Capstone 4 routing demonstration. */
 public final class PayNestApplication {
     private PayNestApplication() { }
 
@@ -33,6 +33,8 @@ public final class PayNestApplication {
         System.out.println(new OrderSummaryPrinter().printSummary(order));
         demonstrateAllPaymentMethods(checkoutService, order);
         demonstrateCardValidation();
+        // Capstone 4: risk label, policy-driven routing and the audit trail, joined to checkout.
+        RoutingDemo.run();
     }
 
     private static Order buildOrder(int orderId) {
@@ -57,6 +59,7 @@ public final class PayNestApplication {
      * remaining rails use fresh orders so each example is an independent checkout.
      */
     public static void demonstrateAllPaymentMethods(CheckoutService checkoutService, Order firstOrder) {
+        
         List<PaymentMethod> methods = List.of(
                 new CardPayment(new CardDetails("4111 1111 1111 1111", YearMonth.now().plusYears(2), "123")),
                 new EftPayment(),

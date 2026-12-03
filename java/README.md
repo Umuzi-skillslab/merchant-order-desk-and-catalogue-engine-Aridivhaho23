@@ -6,6 +6,7 @@ PayNest is a small Java application developed for an early-stage South African f
 
 - **Capstone 1** covers products, customers, orders with line items, and order totals. It calculates the subtotal, 15% VAT and grand total, then prints an order summary.
 - **Capstone 3** builds on that foundation by adding a checkout process that can use interchangeable payment methods. The order code does not need to know which payment method is selected.
+- **Capstone 4** adds a policy-driven router that picks the upstream payment processor ("Provider A" or "Provider B") for each bank payment, gives the attempt a first-pass risk label before any funds move, and records an auditable reason for every decision.
 
 ## Project Structure
 
@@ -15,16 +16,25 @@ java/
 └── src/
     ├── main/java/com/paynest/
     │   ├── app/
-    │   │   └── PayNestApplication
+    │   │   ├── PayNestApplication
+    │   │   └── RoutingDemo                 (Capstone 4 demonstration)
     │   ├── checkout/
-    │   │   └── CheckoutService
+    │   │   ├── CheckoutService
+    │   │   ├── RoutedCheckoutService       
+    │   │   ├── RoutedCheckoutOutcome
+    │   │   └── RoutedCheckoutResult
+    │   ├── config/                         
+    │   │   ├── RoutingConfig
+    │   │   ├── ProviderPolicy
+    │   │   └── RiskPolicy
     │   ├── domain/
     │   │   ├── Customer
     │   │   ├── InsufficientStockException
     │   │   ├── Order
     │   │   ├── OrderItem
     │   │   ├── PaymentStatus
-    │   │   └── Product
+    │   │   ├── Product
+    │   │   └── Transaction
     │   ├── payment/
     │   │   ├── PaymentMethod
     │   │   ├── PaymentProcessing
@@ -43,10 +53,39 @@ java/
     │   │       ├── SplitPayment
     │   │       ├── VoucherPayment
     │   │       └── WalletPayment
+    │   ├── providers/                      
+    │   │   ├── PaymentProvider
+    │   │   ├── BasePaymentProvider
+    │   │   ├── ProviderA
+    │   │   ├── ProviderB
+    │   │   ├── ProcessingResult
+    │   │   └── ProviderFailure
+    │   ├── risk/
+    │   │   ├── RiskEvaluator
+    │   │   ├── BasicRiskEvaluator
+    │   │   ├── RiskAssessment
+    │   │   ├── RiskLevel
+    │   │   ├── TransactionHistory
+    │   │   └── InMemoryTransactionHistory
+    │   ├── routing/
+    │   │   ├── RoutingEngine
+    │   │   ├── DefaultRoutingEngine
+    │   │   ├── RouteDecision
+    │   │   └── DecisionLogger
+    │   ├── rules/
+    │   │   ├── RoutingRule
+    │   │   ├── AbstractRoutingRule
+    │   │   ├── RuleRole
+    │   │   ├── RulePriority
+    │   │   ├── BankSupportRule
+    │   │   ├── AmountRoutingRule
+    │   │   ├── FallbackRule
+    │   │   └── RoutingRules
     │   ├── service/
     │   │   ├── OrderService
     │   │   └── OrderSummaryPrinter
     │   └── shared/
+    │       ├── BankIds
     │       └── RandFormat
     └── test/java/com/paynest/
         └── mirrors the main source packages
@@ -80,6 +119,32 @@ java/
 - `PaymentStatus` represents an order's payment state: `UNPAID`, `PAYMENT_FAILED` or `PAID`. `Order.getPaymentStatus()` exposes the state, while `isPaid()` remains available as a convenience method.
 - `PayNestApplication` prints the summary for order #1 and passes that same order to the first demonstration checkout. The remaining payment demonstrations use fresh orders so that an order is not charged more than once.
 
+### Capstone 4
+
+- `Transaction` is the unit that is routed and risk-scored: a `BigDecimal` amount (rounded to cents), a bank identifier (case-insensitive) and an `Instant`. `double` appears only at one boundary, `Transaction.fromDouble`; checkout passes `Order.calculateTotalInclVat()` straight through as a `BigDecimal`.
+- `RoutingConfig` holds every threshold, bank list, tie-break order and risk setting as typed values (`ProviderPolicy`, `RiskPolicy`). No number is hidden inside a rule.
+- Three rule types, each tied to one provider and each driven by configuration: `BankSupportRule` (can this provider serve the bank?), `AmountRoutingRule` (is the amount in the provider's preferred range?) and `FallbackRule` (can the designated fallback take it?). `RoutingRules.fromConfig` builds the standard set for every configured provider.
+- `DefaultRoutingEngine` runs the rules in three fixed stages (eligibility, preference, fallback). Inside a stage a **lower priority number runs first and wins conflicts**. When several providers qualify, the winner is chosen by a total order: lowest rule priority number, then position in `providerPriority`, then provider name. There is no "first in the list" default.
+- `RouteDecision` carries the chosen provider (or none), a readable reason, the names of the rules that actually ran in order, and `fallbackUsed`.
+- **Unsupported bank:** no provider, `fallbackUsed` false, and the reason names the missing support. Fallback rules never run. **Fallback:** only when the bank is supported but no primary provider qualifies; `fallbackUsed` is true and the reason says why.
+- `ProviderA` and `ProviderB` are honest simulations with an availability switch and typed failures (`PROVIDER_DOWN`, `BANK_NOT_SUPPORTED`, `AMOUNT_ABOVE_LIMIT`). They enforce their own limits, so wrong routing shows up as a decline.
+- `BasicRiskEvaluator` derives the label from two stated inputs: the amount tier and how many attempts hit the same bank inside a sliding window. The label is the highest of the two signals, and `RiskAssessment` lists the evidence.
+- `DecisionLogger` writes one line per decision (sample below).
+- `RoutedCheckoutService` joins this to Capstone 3: transaction, risk label, route and audit line, provider acceptance, and only then the existing `CheckoutService` charge. If no provider is chosen or the provider refuses, nothing is charged and the order stays available for another attempt. Use it for bank payments such as card and EFT.
+- Default policy (all in `RoutingConfig.defaults()`): Provider A is the low-fee domestic rail (up to R50000.00); Provider B is the higher-fee rail with wider coverage (preferred from R1000.00, up to R5000000.00) and is the designated fallback. Risk is MEDIUM from R10000.00 or 3 attempts on one bank in 10 minutes, and HIGH from R50000.00 or 5 attempts.
+
+#### Sample audit lines
+
+The three scenarios the brief requires (low amount, unsupported bank, fallback), exactly as `RoutingDemo` prints them:
+
+```text
+[ROUTE] at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_A fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B] reason="PROVIDER_A selected as primary provider: PROVIDER_A supports FNB; R250.00 is inside PROVIDER_A's preferred range (R0.01 to R50000.00)"
+
+[ROUTE] at=2026-11-27T11:00:00Z bank=ZZ_BANK amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on ZZ_BANK in 10 min < 3)] provider=NONE fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B] reason="Unsupported bank ZZ_BANK: no provider supports it (PROVIDER_A does not support ZZ_BANK; PROVIDER_B does not support ZZ_BANK)"
+
+[ROUTE] at=2026-11-27T12:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_B fallback=true rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B, FALLBACK:PROVIDER_B] reason="Bank FNB is supported by PROVIDER_A, PROVIDER_B but no primary provider qualified (PROVIDER_A is unavailable; R250.00 is below PROVIDER_B's preferred minimum of R1000.00); fallback engaged: PROVIDER_B is the designated fallback and can take R250.00 for FNB"
+```
+
 ## How to Test
 
 Requires Java 21 and Maven.
@@ -101,6 +166,8 @@ mvn exec:java
 ```
 
 The application builds order #1, prints its summary and passes that same `Order` object to the first demonstration checkout. The first payment demonstration uses a card, so the completion message should identify order #1 and show the same grand total as the summary. Each subsequent payment demonstration uses a newly created order. The application also demonstrates rejection of invalid card details.
+
+After the payment demonstration it runs the Capstone 4 demonstration (`RoutingDemo`): the routing scenarios, the risk labels, and real orders paid through the router. Every scenario prints its audit line and then `PASS` or `FAIL`. To run only that part: `mvn exec:java -Dexec.mainClass=com.paynest.app.RoutingDemo`.
 
 ## Why the Payment Interface Matters
 
@@ -125,10 +192,15 @@ EFT returns are generally handled through bank or payment-provider processes and
 - Amounts are formatted with two decimal places and a consistent decimal separator, for example `R18457.50`.
 - A failed payment leaves the order unpaid and available for another payment attempt.
 - A paid order cannot be charged again, and its items can no longer be changed.
+- Routing: a lower rule priority number runs first and wins; a tie is broken by `providerPriority`, then by name. Threshold boundaries are inclusive (exactly R50000.00 still fits Provider A; exactly R1000.00 is inside Provider B's preferred range).
+- An unsupported bank gives no provider and `fallbackUsed` false. The fallback stage engages only when the bank is supported but no primary provider qualifies; then `fallbackUsed` is true, even in the rare case where the fallback provider itself cannot take the payment (the reason says so and no provider is chosen).
+- Every risk label is derivable from the amount thresholds and the attempt count in the window; the label is advisory and does not block a payment.
 
 ## Known Limitations
 
 - Payment rails are simulations. The application does not connect to a bank, card network or payment gateway. Do not use real card details.
+- Routing and risk are simulations. Provider outages are switched on and off in code, and the risk history lives in memory only. A `Transaction` has no customer or account id, so attempt frequency is measured per bank, not per customer.
+- If a provider accepts a routed payment but the customer's payment method then fails, the order stays unpaid. A real system would also void the provider's authorisation; the simulation holds none.
 - Stock is reduced when an item is added to an order and is not automatically restored if the order is abandoned.
 - `double` cannot represent all decimal monetary values exactly. It is used for payment processing because the project brief specifies it; a production financial application should use an appropriate decimal-money representation throughout.
 
@@ -136,8 +208,8 @@ EFT returns are generally handled through bank or payment-provider processes and
 
 **Name:** Aridivhaho Junior Nemadodzi
 
-**Coursework:** Capstone 1 and Capstone 3 — Java Programming
+**Coursework:** Capstone 1, Capstone 3 and Capstone 4 — Java Programming
 
 ## Academic Use
 
-This project was developed for educational purposes as part of a Java programming capstone assessment.
+This project was developed for educational purposes(not production readiness) as part of a Java programming capstone assessment.
