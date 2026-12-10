@@ -1,18 +1,17 @@
 package com.paynest.routing;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import com.paynest.config.ProviderPolicy;
@@ -295,6 +294,17 @@ class DefaultRoutingEngineTest {
     }
 
     // ------------------------------------------------------------ construction is strict
+
+    @Test
+    void aProviderWithAnAmountRuleButNoBankSupportRuleIsRejectedFailClosed() {
+        ProviderPolicy a = fx.config.getPolicy(A);
+        List<RoutingRule> incompleteRules = List.of(new AmountRoutingRule(20, a));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> new DefaultRoutingEngine(incompleteRules, List.of(fx.providerA), fx.config));
+
+        assertTrue(error.getMessage().contains("missing a required bank-support eligibility rule"));
+    }
 
     @Test
     void theEngineRefusesMisconfiguration() {

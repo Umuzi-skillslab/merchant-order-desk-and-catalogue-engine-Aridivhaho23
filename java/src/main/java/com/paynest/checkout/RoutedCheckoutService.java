@@ -89,6 +89,7 @@ public class RoutedCheckoutService {
             order.markPaymentFailed();
             System.out.println("Order #" + id + " was not paid: no payment provider could be selected"
                     + " (reason is in the routing line above).");
+            logger.logOutcome(id, transaction, decision, RoutedCheckoutOutcome.NO_PROVIDER);
             return new RoutedCheckoutResult(RoutedCheckoutOutcome.NO_PROVIDER, risk, decision);
         }
 
@@ -99,6 +100,7 @@ public class RoutedCheckoutService {
             order.markPaymentFailed();
             System.out.println("Order #" + id + " was not paid: " + provider.getName() + " refused the attempt ("
                     + processed.describe() + ").");
+            logger.logOutcome(id, transaction, decision, RoutedCheckoutOutcome.PROCESSOR_DECLINED);
             return new RoutedCheckoutResult(RoutedCheckoutOutcome.PROCESSOR_DECLINED, risk, decision);
         }
         System.out.println("Routing: " + provider.getName() + " accepted " + RandFormat.format(total)
@@ -106,7 +108,9 @@ public class RoutedCheckoutService {
 
         // 5: the existing Capstone 3 checkout charges the payment method and marks the order paid.
         boolean paid = checkoutService.checkout(order, paymentMethod);
-        return new RoutedCheckoutResult(
-                paid ? RoutedCheckoutOutcome.PAID : RoutedCheckoutOutcome.PAYMENT_METHOD_DECLINED, risk, decision);
+        RoutedCheckoutOutcome outcome = paid
+                ? RoutedCheckoutOutcome.PAID : RoutedCheckoutOutcome.PAYMENT_METHOD_DECLINED;
+        logger.logOutcome(id, transaction, decision, outcome);
+        return new RoutedCheckoutResult(outcome, risk, decision);
     }
 }

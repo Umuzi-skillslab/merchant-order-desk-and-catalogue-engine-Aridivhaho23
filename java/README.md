@@ -20,10 +20,10 @@ java/
     │   │   └── RoutingDemo                 (Capstone 4 demonstration)
     │   ├── checkout/
     │   │   ├── CheckoutService
-    │   │   ├── RoutedCheckoutService       
+    │   │   ├── RoutedCheckoutService       (Capstone 4 joined to checkout)
     │   │   ├── RoutedCheckoutOutcome
     │   │   └── RoutedCheckoutResult
-    │   ├── config/                         
+    │   ├── config/                         (all routing and risk policy)
     │   │   ├── RoutingConfig
     │   │   ├── ProviderPolicy
     │   │   └── RiskPolicy
@@ -53,7 +53,7 @@ java/
     │   │       ├── SplitPayment
     │   │       ├── VoucherPayment
     │   │       └── WalletPayment
-    │   ├── providers/                      
+    │   ├── providers/                      (simulated upstream processors)
     │   │   ├── PaymentProvider
     │   │   ├── BasePaymentProvider
     │   │   ├── ProviderA
@@ -129,13 +129,13 @@ java/
 - **Unsupported bank:** no provider, `fallbackUsed` false, and the reason names the missing support. Fallback rules never run. **Fallback:** only when the bank is supported but no primary provider qualifies; `fallbackUsed` is true and the reason says why.
 - `ProviderA` and `ProviderB` are honest simulations with an availability switch and typed failures (`PROVIDER_DOWN`, `BANK_NOT_SUPPORTED`, `AMOUNT_ABOVE_LIMIT`). They enforce their own limits, so wrong routing shows up as a decline.
 - `BasicRiskEvaluator` derives the label from two stated inputs: the amount tier and how many attempts hit the same bank inside a sliding window. The label is the highest of the two signals, and `RiskAssessment` lists the evidence.
-- `DecisionLogger` writes one line per decision (sample below).
-- `RoutedCheckoutService` joins this to Capstone 3: transaction, risk label, route and audit line, provider acceptance, and only then the existing `CheckoutService` charge. If no provider is chosen or the provider refuses, nothing is charged and the order stays available for another attempt. Use it for bank payments such as card and EFT.
+- `DecisionLogger` writes a `[ROUTE]` line for the routing decision. `RoutedCheckoutService` then writes a matching `[CHECKOUT]` outcome line containing the order ID, timestamp, bank, amount, provider and final result. The sample below shows the routing-decision lines; live routed checkouts also emit their outcome lines.
+- `RoutedCheckoutService` joins this to Capstone 3: transaction, risk label, route decision, provider acceptance, the existing `CheckoutService` charge, and a final outcome audit event. If no provider is chosen or the provider refuses, nothing is charged and the order stays available for another attempt. Use it for bank payments such as card and EFT.
 - Default policy (all in `RoutingConfig.defaults()`): Provider A is the low-fee domestic rail (up to R50000.00); Provider B is the higher-fee rail with wider coverage (preferred from R1000.00, up to R5000000.00) and is the designated fallback. Risk is MEDIUM from R10000.00 or 3 attempts on one bank in 10 minutes, and HIGH from R50000.00 or 5 attempts.
 
 #### Sample audit lines
 
-The three scenarios the brief requires (low amount, unsupported bank, fallback), exactly as `RoutingDemo` prints them:
+The three scenarios the brief requires (low amount, unsupported bank, fallback), exactly as `RoutingDemo` prints them. The unsupported-bank example uses `ZZ_BANK` in both this README and the executable demo:
 
 ```text
 [ROUTE] at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_A fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B] reason="PROVIDER_A selected as primary provider: PROVIDER_A supports FNB; R250.00 is inside PROVIDER_A's preferred range (R0.01 to R50000.00)"
@@ -144,6 +144,10 @@ The three scenarios the brief requires (low amount, unsupported bank, fallback),
 
 [ROUTE] at=2026-11-27T12:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_B fallback=true rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B, FALLBACK:PROVIDER_B] reason="Bank FNB is supported by PROVIDER_A, PROVIDER_B but no primary provider qualified (PROVIDER_A is unavailable; R250.00 is below PROVIDER_B's preferred minimum of R1000.00); fallback engaged: PROVIDER_B is the designated fallback and can take R250.00 for FNB"
 ```
+```
+Used this as a workflow structure.
+```
+See [`DESIGN_NOTE_CAPSTONE4.md`](DESIGN_NOTE_CAPSTONE4.md) for the rule priority timeline, two worked decision traces, the trade-offs and how a new provider plugs in.
 
 ## How to Test
 
@@ -212,4 +216,4 @@ EFT returns are generally handled through bank or payment-provider processes and
 
 ## Academic Use
 
-This project was developed for educational purposes(not production readiness) as part of a Java programming capstone assessment.
+This project was developed for educational purposes as part of a Java programming capstone assessment.

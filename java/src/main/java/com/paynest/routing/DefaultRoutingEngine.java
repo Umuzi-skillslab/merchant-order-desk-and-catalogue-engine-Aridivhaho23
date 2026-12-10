@@ -12,6 +12,7 @@ import java.util.Set;
 import com.paynest.config.RoutingConfig;
 import com.paynest.domain.Transaction;
 import com.paynest.providers.PaymentProvider;
+import com.paynest.rules.BankSupportRule;
 import com.paynest.rules.RoutingRule;
 import com.paynest.rules.RuleRole;
 
@@ -84,6 +85,17 @@ public class DefaultRoutingEngine implements RoutingEngine {
             rulesByRole.get(rule.role()).add(rule);
         }
         rulesByRole.values().forEach(list -> list.sort(inRunOrder));
+
+        // Fail closed: every provider needs an explicit bank allow-list rule.
+        // Without this check, allMatch() on an empty list would incorrectly return true.
+        for (String providerName : this.providers.keySet()) {
+            boolean hasBankSupportRule = rulesByRole.get(RuleRole.ELIGIBILITY).stream()
+                    .anyMatch(rule -> rule.providerName().equals(providerName) && rule instanceof BankSupportRule);
+            if (!hasBankSupportRule) {
+                throw new IllegalArgumentException("Provider " + providerName
+                        + " is missing a required bank-support eligibility rule");
+            }
+        }
         this.providerPriority = List.copyOf(config.getProviderPriority());
     }
 
@@ -122,7 +134,8 @@ public class DefaultRoutingEngine implements RoutingEngine {
         Set<String> eligible = new java.util.LinkedHashSet<>();
         for (String name : providers.keySet()) {
             List<Verdict> verdicts = eligibility.getOrDefault(name, List.of());
-            if (verdicts.stream().allMatch(Verdict::matched)) {
+            // Defensive fail-closed guard, even if construction validation changes later.
+            if (!verdicts.isEmpty() && verdicts.stream().allMatch(Verdict::matched)) {
                 eligible.add(name);
             }
         }

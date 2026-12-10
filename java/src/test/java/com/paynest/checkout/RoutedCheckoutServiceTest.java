@@ -1,12 +1,5 @@
 package com.paynest.checkout;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
@@ -14,10 +7,15 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import com.paynest.config.ProviderPolicy;
-import com.paynest.config.RoutingConfig;
 import com.paynest.domain.Customer;
 import com.paynest.domain.Order;
 import com.paynest.domain.PaymentStatus;
@@ -125,6 +123,8 @@ class RoutedCheckoutServiceTest {
         assertFalse(order.isPaid());
         assertEquals(PaymentStatus.PAYMENT_FAILED, order.getPaymentStatus());
         assertEquals(0, method.charges, "no provider, so nothing was charged");
+        assertTrue(auditBuffer.toString().contains("orderId=3"));
+        assertTrue(auditBuffer.toString().contains("outcome=NO_PROVIDER"));
 
         RoutedCheckoutResult retry = service.checkout(order, method, "FNB");
         assertTrue(retry.isPaid() && order.isPaid(), "the failed order stays available for another attempt");
@@ -157,6 +157,7 @@ class RoutedCheckoutServiceTest {
         assertEquals(RoutedCheckoutOutcome.PROCESSOR_DECLINED, result.outcome());
         assertEquals(PaymentStatus.PAYMENT_FAILED, order.getPaymentStatus());
         assertEquals(0, method.charges);
+        assertTrue(auditBuffer.toString().contains("outcome=PROCESSOR_DECLINED"));
     }
 
     @Test
@@ -168,6 +169,7 @@ class RoutedCheckoutServiceTest {
         assertEquals(RoutedCheckoutOutcome.PAYMENT_METHOD_DECLINED, result.outcome());
         assertFalse(order.isPaid());
         assertEquals(PaymentStatus.PAYMENT_FAILED, order.getPaymentStatus());
+        assertTrue(auditBuffer.toString().contains("outcome=PAYMENT_METHOD_DECLINED"));
     }
 
     @Test
@@ -207,7 +209,10 @@ class RoutedCheckoutServiceTest {
         service.checkout(order(12, "200.00"), new CountingMethod(true), "FNB");
         RoutedCheckoutResult third = service.checkout(order(13, "200.00"), new CountingMethod(true), "FNB");
 
-        assertEquals(3, auditBuffer.toString().lines().count());
+        assertEquals(6, auditBuffer.toString().lines().count(),
+                "each routed attempt has one route decision line and one final checkout outcome line");
+        assertTrue(auditBuffer.toString().contains("[CHECKOUT] orderId=11"));
+        assertTrue(auditBuffer.toString().contains("outcome=PAID"));
         assertEquals(RiskLevel.LOW, first.risk().level());
         assertEquals(RiskLevel.MEDIUM, third.risk().level(), "the third attempt on one bank in the window is MEDIUM");
     }

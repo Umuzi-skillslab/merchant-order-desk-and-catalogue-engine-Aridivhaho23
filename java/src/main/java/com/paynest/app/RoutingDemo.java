@@ -59,6 +59,7 @@ public final class RoutingDemo {
 
     /** Runs the whole demonstration; returns true when every check behaved as expected. */
     public static boolean run() {
+        
         RoutingDemo demo = new RoutingDemo();
         RoutingConfig config = RoutingConfig.defaults();
         ProviderA providerA = new ProviderA(config);
@@ -75,7 +76,7 @@ public final class RoutingDemo {
         return demo.failed == 0;
     }
 
-    // ---------------------------------------------------------------- 1. routing policy
+    // ------------------------------ 1. routing policy--------------------------------------------------
 
     private record Scenario(String title, String amount, String bank, boolean providerADown,
                             String expectedProvider, boolean expectedFallback) { }
@@ -87,7 +88,7 @@ public final class RoutingDemo {
 
         List<Scenario> scenarios = List.of(
                 new Scenario("Low amount goes to the cheaper provider", "250.00", "FNB", false, "PROVIDER_A", false),
-                new Scenario("Unsupported bank: no provider, no fallback", "250.00", "ARI_BANK", false, "NONE", false),
+                new Scenario("Unsupported bank: no provider, no fallback", "250.00", "ZZ_BANK", false, "NONE", false),
                 new Scenario("Fallback: the cheaper provider is down", "250.00", "FNB", true, "PROVIDER_B", true),
                 new Scenario("Conflict: both qualify, providerPriority breaks the tie", "18457.50", "FNB", false, "PROVIDER_A", false),
                 new Scenario("Large amount: only Provider B can take it (primary, not fallback)", "75000.00", "FNB", false, "PROVIDER_B", false),
@@ -115,7 +116,7 @@ public final class RoutingDemo {
         providerA.setAvailable(true);
     }
 
-    // ---------------------------------------------------------------- 2. risk
+    // --------------------------- 2. risk --------------------------------------------------
 
     private void riskScenarios(RoutingConfig config) {
         System.out.println();
@@ -138,7 +139,7 @@ public final class RoutingDemo {
         check("an hour later the earlier attempts have left the window (LOW)", afterWindow.level() == RiskLevel.LOW);
     }
 
-    // ---------------------------------------------------------------- 3. real orders
+    // --------------- 3. real orders ------------------------------------------------------------
 
     private void routedOrders(RoutingConfig config, RoutingEngine engine, ProviderA providerA, DecisionLogger logger) {
         System.out.println();
