@@ -121,7 +121,7 @@ java/
 
 ### Capstone 4
 
-- `Transaction` is the unit that is routed and risk-scored: a `BigDecimal` amount (rounded to cents), a bank identifier (case-insensitive) and an `Instant`. `double` appears only at one boundary, `Transaction.fromDouble`; checkout passes `Order.calculateTotalInclVat()` straight through as a `BigDecimal`.
+- `Transaction` is the unit that is routed and risk-scored: it has a UUID transaction ID, a `BigDecimal` amount (rounded to cents), a bank identifier (case-insensitive) and an `Instant`. The UUID is generated once when the transaction is created and remains unchanged throughout checkout. `double` appears only at one boundary, `Transaction.fromDouble`; checkout passes `Order.calculateTotalInclVat()` straight through as a `BigDecimal`.
 - `RoutingConfig` holds every threshold, bank list, tie-break order and risk setting as typed values (`ProviderPolicy`, `RiskPolicy`). No number is hidden inside a rule.
 - Three rule types, each tied to one provider and each driven by configuration: `BankSupportRule` (can this provider serve the bank?), `AmountRoutingRule` (is the amount in the provider's preferred range?) and `FallbackRule` (can the designated fallback take it?). `RoutingRules.fromConfig` builds the standard set for every configured provider.
 - `DefaultRoutingEngine` runs the rules in three fixed stages (eligibility, preference, fallback). Inside a stage a **lower priority number runs first and wins conflicts**. When several providers qualify, the winner is chosen by a total order: lowest rule priority number, then position in `providerPriority`, then provider name. There is no "first in the list" default.
@@ -129,7 +129,7 @@ java/
 - **Unsupported bank:** no provider, `fallbackUsed` false, and the reason names the missing support. Fallback rules never run. **Fallback:** only when the bank is supported but no primary provider qualifies; `fallbackUsed` is true and the reason says why.
 - `ProviderA` and `ProviderB` are honest simulations with an availability switch and typed failures (`PROVIDER_DOWN`, `BANK_NOT_SUPPORTED`, `AMOUNT_ABOVE_LIMIT`). They enforce their own limits, so wrong routing shows up as a decline.
 - `BasicRiskEvaluator` derives the label from two stated inputs: the amount tier and how many attempts hit the same bank inside a sliding window. The label is the highest of the two signals, and `RiskAssessment` lists the evidence.
-- `DecisionLogger` writes a `[ROUTE]` line for the routing decision. `RoutedCheckoutService` then writes a matching `[CHECKOUT]` outcome line containing the order ID, timestamp, bank, amount, provider and final result. The sample below shows the routing-decision lines; live routed checkouts also emit their outcome lines.
+- `DecisionLogger` writes a `[ROUTE]` line for the routing decision and a matching `[CHECKOUT]` outcome line after checkout. Both lines contain the same transaction UUID, so support staff can trace one payment from its routing decision to its final outcome. The checkout line also contains the order ID, timestamp, bank, amount, provider and final result. The sample below shows the routing-decision lines; live routed checkouts also emit their outcome lines.
 - `RoutedCheckoutService` joins this to Capstone 3: transaction, risk label, route decision, provider acceptance, the existing `CheckoutService` charge, and a final outcome audit event. If no provider is chosen or the provider refuses, nothing is charged and the order stays available for another attempt. Use it for bank payments such as card and EFT.
 - Default policy (all in `RoutingConfig.defaults()`): Provider A is the low-fee domestic rail (up to R50000.00); Provider B is the higher-fee rail with wider coverage (preferred from R1000.00, up to R5000000.00) and is the designated fallback. Risk is MEDIUM from R10000.00 or 3 attempts on one bank in 10 minutes, and HIGH from R50000.00 or 5 attempts.
 
@@ -138,15 +138,22 @@ java/
 The three scenarios the brief requires (low amount, unsupported bank, fallback), exactly as `RoutingDemo` prints them. The unsupported-bank example uses `ZZ_BANK` in both this README and the executable demo:
 
 ```text
-[ROUTE] at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_A fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B] reason="PROVIDER_A selected as primary provider: PROVIDER_A supports FNB; R250.00 is inside PROVIDER_A's preferred range (R0.01 to R50000.00)"
+[ROUTE] transactionId=<UUID-1> at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_A fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B] reason="PROVIDER_A selected as primary provider: PROVIDER_A supports FNB; R250.00 is inside PROVIDER_A's preferred range (R0.01 to R50000.00)"
 
-[ROUTE] at=2026-11-27T11:00:00Z bank=ZZ_BANK amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on ZZ_BANK in 10 min < 3)] provider=NONE fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B] reason="Unsupported bank ZZ_BANK: no provider supports it (PROVIDER_A does not support ZZ_BANK; PROVIDER_B does not support ZZ_BANK)"
+[ROUTE] transactionId=<UUID-2> at=2026-11-27T11:00:00Z bank=ZZ_BANK amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on ZZ_BANK in 10 min < 3)] provider=NONE fallback=false rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B] reason="Unsupported bank ZZ_BANK: no provider supports it (PROVIDER_A does not support ZZ_BANK; PROVIDER_B does not support ZZ_BANK)"
 
-[ROUTE] at=2026-11-27T12:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_B fallback=true rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B, FALLBACK:PROVIDER_B] reason="Bank FNB is supported by PROVIDER_A, PROVIDER_B but no primary provider qualified (PROVIDER_A is unavailable; R250.00 is below PROVIDER_B's preferred minimum of R1000.00); fallback engaged: PROVIDER_B is the designated fallback and can take R250.00 for FNB"
+[ROUTE] transactionId=<UUID-3> at=2026-11-27T12:00:00Z bank=FNB amount=R250.00 risk=LOW [amount=LOW(R250.00 < R10000.00), velocity=LOW(1 attempt(s) on FNB in 10 min < 3)] provider=PROVIDER_B fallback=true rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B, FALLBACK:PROVIDER_B] reason="Bank FNB is supported by PROVIDER_A, PROVIDER_B but no primary provider qualified (PROVIDER_A is unavailable; R250.00 is below PROVIDER_B's preferred minimum of R1000.00); fallback engaged: PROVIDER_B is the designated fallback and can take R250.00 for FNB"
 ```
+
+A live routed checkout also writes a `[CHECKOUT]` line. Its `transactionId` must match the corresponding `[ROUTE]` line. For example, the following two lines represent one payment (the UUID is illustrative):
+
+```text
+[ROUTE] transactionId=1d5780f4-012d-4f32-935d-c73adfa8c372 at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 ...
+[CHECKOUT] transactionId=1d5780f4-012d-4f32-935d-c73adfa8c372 orderId=22 at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 provider=PROVIDER_A outcome=PAID
 ```
-Used this as a workflow structure.
-```
+
+The three UUID placeholders in the routing examples stand for independently generated IDs; actual UUID values will differ each time the demo runs. This means the transaction identifiers are intentionally not reproducible, while the fixed timestamps, routing decisions and other demo details remain reproducible.
+
 See [`DESIGN_NOTE_CAPSTONE4.md`](DESIGN_NOTE_CAPSTONE4.md) for the rule priority timeline, two worked decision traces, the trade-offs and how a new provider plugs in.
 
 ## How to Test

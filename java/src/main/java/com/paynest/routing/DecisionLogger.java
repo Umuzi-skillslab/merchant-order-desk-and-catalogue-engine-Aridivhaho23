@@ -10,7 +10,7 @@ import com.paynest.shared.RandFormat;
 /**
  * Writes a readable routing-decision line and a linked final-checkout outcome line, for audit review. Example:
  * <pre>
- * [ROUTE] at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [...] provider=PROVIDER_A fallback=false rules=[...] reason="..."
+ * [ROUTE] transactionId=... at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [...] provider=PROVIDER_A fallback=false rules=[...] reason="..."
  * </pre>
  * The line is built by {@link #format}, which has no side effects, so it can be tested and stored.
  */
@@ -27,25 +27,14 @@ public class DecisionLogger {
         this.out = out;
     }
 
-    /** Skeleton-compatible form: only what the decision itself knows. */
-    public void log(RouteDecision decision) {
-        target().println(format(decision));
-    }
-
     /** The full audit line: transaction, risk label with evidence, and the decision. */
     public void log(Transaction transaction, RiskAssessment risk, RouteDecision decision) {
         target().println(format(transaction, risk, decision));
     }
 
-    public String format(RouteDecision decision) {
-        return "[ROUTE] provider=" + decision.getSelectedProviderName()
-                + " fallback=" + decision.isFallbackUsed()
-                + " rules=" + decision.getAppliedRules()
-                + " reason=\"" + oneLine(decision.getReason()) + "\"";
-    }
-
     public String format(Transaction transaction, RiskAssessment risk, RouteDecision decision) {
-        return "[ROUTE] at=" + transaction.getTimestamp()
+        return "[ROUTE] transactionId=" + transaction.getTransactionId()
+                + " at=" + transaction.getTimestamp()
                 + " bank=" + transaction.getBank()
                 + " amount=" + RandFormat.format(transaction.getAmount())
                 + " risk=" + risk.summary()
@@ -59,7 +48,8 @@ public class DecisionLogger {
     public void logOutcome(int orderId, Transaction transaction, RouteDecision decision,
                            RoutedCheckoutOutcome outcome) {
         String provider = decision.hasSelectedProvider() ? decision.getSelectedProviderName() : "NONE";
-        target().println("[CHECKOUT] orderId=" + orderId
+        target().println("[CHECKOUT] transactionId=" + transaction.getTransactionId()
+                + " orderId=" + orderId
                 + " at=" + transaction.getTimestamp()
                 + " bank=" + transaction.getBank()
                 + " amount=" + RandFormat.format(transaction.getAmount())

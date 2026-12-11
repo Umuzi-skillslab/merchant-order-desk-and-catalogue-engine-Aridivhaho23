@@ -37,8 +37,16 @@ class RoutingDemoTest {
     }
 
     @Test
-    void theDemoOutputIsIdenticalOnEveryRun() {
-        assertTrue(capture(RoutingDemo::run).equals(capture(RoutingDemo::run)),
-                "a fixed clock and fixed inputs make the audit lines reproducible");
+    void theDemoOutputIsReproducibleApartFromFreshTransactionsIds()
+    {
+        String firstRun = withoutTransactionIds(capture(RoutingDemo::run));
+        String secondRun = withoutTransactionIds(capture(RoutingDemo::run));
+        assertTrue(firstRun.equals(secondRun), "the demo output should be reproducible apart from fresh transaction IDs");
+
+    }
+
+    private static String withoutTransactionIds(String output) {
+        return output.replaceAll("transactionId=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", 
+        "transactionId=R<UUID>");
     }
 }

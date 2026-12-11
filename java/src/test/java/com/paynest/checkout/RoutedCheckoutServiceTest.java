@@ -211,8 +211,12 @@ class RoutedCheckoutServiceTest {
 
         assertEquals(6, auditBuffer.toString().lines().count(),
                 "each routed attempt has one route decision line and one final checkout outcome line");
-        assertTrue(auditBuffer.toString().contains("[CHECKOUT] orderId=11"));
-        assertTrue(auditBuffer.toString().contains("outcome=PAID"));
+        String[] auditLines = auditBuffer.toString().lines().toArray(String[]::new);
+        assertTrue(auditLines[0].startsWith("[ROUTE] transactionId="));
+        String transactionId = auditLines[0].substring("[ROUTE] transactionId=".length()).split(" ", 2)[0];
+        assertTrue(auditLines[1].startsWith("[CHECKOUT] transactionId=" + transactionId + " orderId=11"),
+                "the route and checkout lines must carry the same transaction ID");
+        assertTrue(auditLines[1].contains("outcome=PAID"));
         assertEquals(RiskLevel.LOW, first.risk().level());
         assertEquals(RiskLevel.MEDIUM, third.risk().level(), "the third attempt on one bank in the window is MEDIUM");
     }

@@ -1,11 +1,11 @@
 package com.paynest.domain;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
 
 class TransactionTest {
@@ -17,6 +17,17 @@ class TransactionTest {
         assertEquals(new BigDecimal("10.01"), new Transaction(new BigDecimal("10.005"), "FNB", WHEN).getAmount());
         assertEquals(new BigDecimal("10.00"), new Transaction(new BigDecimal("10.004"), "FNB", WHEN).getAmount());
         assertEquals(new BigDecimal("250.00"), new Transaction(new BigDecimal("250"), "FNB", WHEN).getAmount());
+    }
+
+    @Test
+    void createsAStableUniqueIdForEachTransaction() {
+        Transaction first = new Transaction(new BigDecimal("250.00"), "FNB", WHEN);
+        Transaction second = new Transaction(new BigDecimal("250.00"), "FNB", WHEN);
+
+        UUID firstId = first.getTransactionId();
+        assertEquals(firstId, first.getTransactionId(), "the ID stays the same for this transaction");
+        org.junit.jupiter.api.Assertions.assertNotEquals(firstId, second.getTransactionId(),
+                "separate transactions receive different IDs");
     }
 
     @Test

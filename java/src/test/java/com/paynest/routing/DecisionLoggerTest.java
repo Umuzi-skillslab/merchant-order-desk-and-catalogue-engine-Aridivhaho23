@@ -1,13 +1,12 @@
 package com.paynest.routing;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import com.paynest.domain.Transaction;
@@ -29,7 +28,7 @@ class DecisionLoggerTest {
         String line = new DecisionLogger().format(transaction, risk, decision);
 
         assertFalse(line.contains("\n"), "exactly one line");
-        assertTrue(line.startsWith("[ROUTE] at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW ["));
+        assertTrue(line.matches("\\[ROUTE\\] transactionId=[0-9a-f-]{36} at=2026-11-27T10:00:00Z bank=FNB amount=R250[.]00 risk=LOW \\[.*"));
         assertTrue(line.contains(" provider=PROVIDER_A fallback=false "));
         assertTrue(line.contains("rules=[BANK_SUPPORT:PROVIDER_A, BANK_SUPPORT:PROVIDER_B, AMOUNT_RANGE:PROVIDER_A, AMOUNT_RANGE:PROVIDER_B]"));
         assertTrue(line.endsWith("\""), "the reason is last and quoted");
@@ -65,20 +64,24 @@ class DecisionLoggerTest {
         System.setOut(new PrintStream(captured, true));
         try {
             DecisionLogger logger = new DecisionLogger();   // created BEFORE the swap would matter
-            logger.log(fx.engine.route(RoutingFixture.tx("250.00", "FNB")));
+            Transaction transaction = RoutingFixture.tx("250.00", "FNB");
+            logger.log(transaction, evaluator.assess(transaction), fx.engine.route(transaction));
         } finally {
             System.setOut(original);
         }
-        assertTrue(captured.toString().startsWith("[ROUTE] provider=PROVIDER_A fallback=false"));
+        assertTrue(captured.toString().startsWith("[ROUTE] transactionId="));
+        assertTrue(captured.toString().contains(" provider=PROVIDER_A fallback=false"));
     }
 
     @Test
     void newlinesInAReasonAreFlattenedSoTheLineStaysOneLine() {
         RouteDecision decision = new RouteDecision(null, "line one\nline two\r\nline three", List.of("R1"), false);
+        Transaction transaction = RoutingFixture.tx("250.00", "FNB");
 
-        String line = new DecisionLogger().format(decision);
+        String line = new DecisionLogger().format(transaction, evaluator.assess(transaction), decision);
 
         assertFalse(line.contains("\n") || line.contains("\r"));
         assertTrue(line.contains("line one line two  line three"));
+        assertTrue(line.startsWith("[ROUTE] transactionId="));
     }
 }

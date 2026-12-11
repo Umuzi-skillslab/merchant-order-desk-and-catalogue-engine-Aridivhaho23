@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 
 import com.paynest.shared.BankIds;
 import com.paynest.shared.RandFormat;
@@ -20,6 +21,8 @@ import com.paynest.shared.RandFormat;
  */
 public final class Transaction {
 
+    // Created once when this transaction enters the system; shared by every audit event.
+    private final UUID transactionId;
     private final BigDecimal amount;
     private final String bank;
     private final Instant timestamp;
@@ -36,6 +39,7 @@ public final class Transaction {
         if (cents.signum() <= 0) {
             throw new IllegalArgumentException("amount must be at least R0.01 but was " + amount.toPlainString());
         }
+        this.transactionId = UUID.randomUUID();
         this.amount = cents;
         this.bank = BankIds.normalise(bank);
         this.timestamp = timestamp;
@@ -52,6 +56,11 @@ public final class Transaction {
             throw new IllegalArgumentException("amount must be a positive number but was " + amount);
         }
         return new Transaction(BigDecimal.valueOf(amount), bank, timestamp);
+    }
+
+    /** Stable unique identifier used to correlate routing and checkout audit lines. */
+    public UUID getTransactionId() {
+        return transactionId;
     }
 
     public BigDecimal getAmount() {
