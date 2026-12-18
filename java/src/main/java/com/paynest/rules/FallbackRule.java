@@ -1,41 +1,18 @@
 package com.paynest.rules;
-
-import com.paynest.config.ProviderPolicy;
+import com.paynest.config.RoutingConfig;
 import com.paynest.domain.Transaction;
-import com.paynest.shared.RandFormat;
-
-/**
- * FALLBACK rule: matches when this provider, as the designated last resort, CAN take the
- * transaction: it supports the bank and the amount is within its ceiling. It ignores the preferred
- * minimum on purpose: a fallback is allowed to be the more expensive rail.
- *
- * <p>The engine only asks this rule after the bank was found to be supported and no primary provider
- * qualified. The rule itself only answers "can this provider take it?".
- */
-public class FallbackRule extends AbstractRoutingRule {
-
-    private final ProviderPolicy policy;
-
-    public FallbackRule(int priority, ProviderPolicy policy) {
-        super("FALLBACK", RuleRole.FALLBACK, priority, policy.providerName());
-        this.policy = policy;
+import java.util.Objects;
+/** Fallback predicate is evaluated only after primary candidates fail and only for known banks. */
+public final class FallbackRule extends AbstractRoutingRule {
+    private final RoutingConfig config;
+    public FallbackRule(int priority, RoutingConfig config) {
+        super(priority, Objects.requireNonNull(config).getFallbackProvider(), "FALLBACK_" + config.getFallbackProvider());
+        this.config=config;
     }
-
-    @Override
-    public boolean matches(Transaction transaction) {
-        return policy.supportsBank(transaction.getBank()) && policy.withinCeiling(transaction.getAmount());
+    @Override public boolean matches(Transaction tx){
+        return config.allSupportedBanks().contains(tx.getBank());
     }
-
-    @Override
-    public String explain(Transaction transaction) {
-        if (matches(transaction)) {
-            return providerName() + " is the designated fallback and can take "
-                    + RandFormat.format(transaction.getAmount()) + " for " + transaction.getBank();
-        }
-        if (!policy.supportsBank(transaction.getBank())) {
-            return "fallback " + providerName() + " does not support " + transaction.getBank();
-        }
-        return "fallback " + providerName() + " cannot take " + RandFormat.format(transaction.getAmount())
-                + " (ceiling " + RandFormat.format(policy.ceiling()) + ")";
+    @Override public RuleKind kind(){
+        return RuleKind.FALLBACK;
     }
 }

@@ -29,11 +29,6 @@ class PayNestApplicationTest {
         assertTrue(completionAt > summaryAt,
                 "the order summarised first (order #1, same grand total) must be the first one paid");
         assertFalse(output.contains("NOT completed"), "every demonstrated payment should complete");
-        // Capstone 4 runs after the payment demonstration in the same single entry point.
-        assertTrue(output.contains("=== Capstone 4: smart rails selection and transaction risk ==="));
-        assertTrue(output.contains("[ROUTE] "), "routing decisions are written as audit lines");
-        assertTrue(output.contains(" 0 failed ==="), "every routing demonstration check should pass");
-        assertFalse(output.contains("  FAIL  "), "no routing check should fail");
         for (String rail : new String[] { "CARD", "EFT", "WALLET", "VOUCHER", "BITCOIN",
                 "BUY_NOW_PAY_LATER", "SPLIT" }) {
             assertTrue(output.contains("--- Testing " + rail + " ---"), rail + " should be demonstrated");

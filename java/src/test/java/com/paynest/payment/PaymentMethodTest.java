@@ -1,16 +1,20 @@
 package com.paynest.payment;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import com.paynest.payment.rails.*;
-
-import java.util.List;
-import java.math.BigDecimal;
-
 import org.junit.jupiter.api.Test;
+
+import com.paynest.payment.rails.AbstractPaymentMethod;
+import com.paynest.payment.rails.BitcoinPayment;
+import com.paynest.payment.rails.CardPayment;
+import com.paynest.payment.rails.EftPayment;
+import com.paynest.payment.rails.VoucherPayment;
+import com.paynest.payment.rails.WalletPayment;
 
 /**
  * Every variable below is typed as the INTERFACE (PaymentMethod). That is what proves

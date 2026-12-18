@@ -1,67 +1,41 @@
 package com.paynest.routing;
 
-import java.io.PrintStream;
-
-import com.paynest.checkout.RoutedCheckoutOutcome;
 import com.paynest.domain.Transaction;
 import com.paynest.risk.RiskAssessment;
-import com.paynest.shared.RandFormat;
 
-/**
- * Writes a readable routing-decision line and a linked final-checkout outcome line, for audit review. Example:
- * <pre>
- * [ROUTE] transactionId=... at=2026-11-27T10:00:00Z bank=FNB amount=R250.00 risk=LOW [...] provider=PROVIDER_A fallback=false rules=[...] reason="..."
- * </pre>
- * The line is built by {@link #format}, which has no side effects, so it can be tested and stored.
- */
-public class DecisionLogger {
-
-    private final PrintStream out;
-
-    /** Logs to whatever {@code System.out} is at the moment of logging. */
-    public DecisionLogger() {
-        this.out = null;
+/** Writes structured routing, risk and transaction-correlated checkout audit records. */
+public final class DecisionLogger {
+    /** Compatibility logger retained for existing Capstone 5 callers/tests. */
+    public void log(RouteDecision decision){
+        System.out.println("[ROUTING] provider="+(decision.getSelectedProvider()==null?"NONE":decision.getSelectedProvider().getName())
+                +" fallback="+decision.isFallbackUsed()+" rules="+decision.getAppliedRules()+" reason=\""+decision.getReason()+"\"");
     }
 
-    public DecisionLogger(PrintStream out) {
-        this.out = out;
-    }
-
-    /** The full audit line: transaction, risk label with evidence, and the decision. */
-    public void log(Transaction transaction, RiskAssessment risk, RouteDecision decision) {
-        target().println(format(transaction, risk, decision));
-    }
-
-    public String format(Transaction transaction, RiskAssessment risk, RouteDecision decision) {
-        return "[ROUTE] transactionId=" + transaction.getTransactionId()
+    /** Writes the route decision with the transaction's stable UUID. */
+    public void log(Transaction transaction, RouteDecision decision) {
+        System.out.println("[ROUTE] transactionId=" + transaction.getTransactionId()
                 + " at=" + transaction.getTimestamp()
                 + " bank=" + transaction.getBank()
-                + " amount=" + RandFormat.format(transaction.getAmount())
-                + " risk=" + risk.summary()
-                + " provider=" + decision.getSelectedProviderName()
+                + " amount=" + transaction.getAmount().toPlainString()
+                + " provider=" + (decision.getSelectedProvider()==null?"NONE":decision.getSelectedProvider().getName())
                 + " fallback=" + decision.isFallbackUsed()
                 + " rules=" + decision.getAppliedRules()
-                + " reason=\"" + oneLine(decision.getReason()) + "\"";
+                + " reason=\"" + decision.getReason().replace('\n', ' ') + "\"");
     }
 
-    /** Records the final checkout result against the same transaction and order as its route line. */
-    public void logOutcome(int orderId, Transaction transaction, RouteDecision decision,
-                           RoutedCheckoutOutcome outcome) {
-        String provider = decision.hasSelectedProvider() ? decision.getSelectedProviderName() : "NONE";
-        target().println("[CHECKOUT] transactionId=" + transaction.getTransactionId()
+    /** Writes the terminal/business outcome against the same transaction UUID. */
+    public void logCheckout(Transaction transaction, long orderId, String outcome) {
+        System.out.println("[CHECKOUT] transactionId=" + transaction.getTransactionId()
                 + " orderId=" + orderId
                 + " at=" + transaction.getTimestamp()
                 + " bank=" + transaction.getBank()
-                + " amount=" + RandFormat.format(transaction.getAmount())
-                + " provider=" + provider
+                + " amount=" + transaction.getAmount().toPlainString()
                 + " outcome=" + outcome);
     }
 
-    private PrintStream target() {
-        return out != null ? out : System.out;
-    }
-
-    private static String oneLine(String text) {
-        return text.replace('\r', ' ').replace('\n', ' ');
+    public void logRisk(RiskAssessment risk){System.out.println("[RISK] level="+risk.level()+" reasons="+risk.reasons());}
+    public void logReplay(com.paynest.persistence.PaymentAttempt attempt) {
+        System.out.println("[IDEMPOTENCY_REPLAY] key=" + attempt.idempotencyKey()
+                + " status=" + attempt.status() + " originalAttemptReused=true");
     }
 }
